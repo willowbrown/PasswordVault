@@ -22,6 +22,9 @@ jobs:
       - name: Build
         run: dotnet build PasswordVault.slnx --configuration Release --no-restore
 
+      - name: Test
+        run: dotnet test PasswordVault.slnx --configuration Release --no-build
+
       - name: Publish
         run: dotnet publish PasswordVault.csproj --configuration Release --no-build --output publish
 
