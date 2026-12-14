@@ -41,6 +41,15 @@ public sealed class MainForm : Form, IMessageFilter
     DateTime _lastActivity = DateTime.UtcNow;
     string? _clipText;
 
+    // password monitor
+    readonly CheckBox _monChk = new() { Text = "Password monitor", AutoSize = true, Margin = new Padding(14, 6, 3, 3) };
+    readonly AppSettings _settings = AppSettings.Load();
+    readonly PasswordMonitor _monitor = new();
+    NotifyIcon? _tray;
+    FillPopup? _popup;
+    Form? _dialog;
+    bool _exiting;
+
     public MainForm()
     {
         Text = "Password Vault";
@@ -62,10 +71,11 @@ public sealed class MainForm : Form, IMessageFilter
         });
 
         Application.AddMessageFilter(this);
-        FormClosed += (_, _) => { Application.RemoveMessageFilter(this); ClearClipboardIfOurs(); };
+        FormClosed += (_, _) => { Application.RemoveMessageFilter(this); ClearClipboardIfOurs(); _monitor.Dispose(); _tray?.Dispose(); };
         _idleTimer.Tick += (_, _) => { if (_store.IsUnlocked && DateTime.UtcNow - _lastActivity > IdleLimit) LockVault(); };
         _clipTimer.Tick += (_, _) => { _clipTimer.Stop(); ClearClipboardIfOurs(); };
         _idleTimer.Start();
+        SetupMonitor();
 
         ShowLock();
     }
@@ -147,6 +157,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     void LockVault()
     {
+        ClosePopup(); _dialog?.Close();
         foreach (var f in OwnedForms) f.Close();
         _store.Lock();
         _list.Items.Clear(); _genOut.Clear();
@@ -208,7 +219,7 @@ public sealed class MainForm : Form, IMessageFilter
         var imp = new Button { Text = "Import backup…", AutoSize = true };
         var chg = new Button { Text = "Change master password", AutoSize = true };
         var lck = new Button { Text = "Lock", AutoSize = true };
-        foot.Controls.AddRange([exp, imp, chg, lck]);
+        foot.Controls.AddRange([exp, imp, chg, lck, _monChk]);
         exp.Click += (_, _) => Export();
         imp.Click += (_, _) => Import();
         chg.Click += (_, _) => ChangeMaster();
@@ -334,6 +345,125 @@ public sealed class MainForm : Form, IMessageFilter
         try { _store.ChangeMasterPassword(a); }
         finally { UseWaitCursor = false; }
         MessageBox.Show(this, "Master password changed.", "Change master password");
+    }
+
+    // ---------------- password monitor ----------------
+    void SetupMonitor()
+    {
+        var monItem = new ToolStripMenuItem("Password monitor") { CheckOnClick = true };
+        var menu = new ContextMenuStrip();
+        menu.Items.Add("Open Password Vault", null, (_, _) => ShowMainWindow());
+        menu.Items.Add(monItem);
+        menu.Items.Add("Lock", null, (_, _) => LockVault());
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("Exit", null, (_, _) => { _exiting = true; Close(); });
+        _tray = new NotifyIcon { Icon = Icon, Text = "Password Vault", ContextMenuStrip = menu, Visible = _settings.MonitorEnabled };
+        _tray.DoubleClick += (_, _) => ShowMainWindow();
+
+        new ToolTip().SetToolTip(_monChk,
+            "When a password box gets focus in another program or website, offer to fill a saved login,\n" +
+            "change its password, or add it as a new login. Keeps running in the tray when this window is closed.");
+        _monChk.Checked = monItem.Checked = _settings.MonitorEnabled;
+        _monChk.CheckedChanged += (_, _) => { monItem.Checked = _monChk.Checked; SetMonitor(_monChk.Checked); };
+        monItem.CheckedChanged += (_, _) => _monChk.Checked = monItem.Checked;
+
+        _monitor.PasswordFieldFocused += f => { if (IsHandleCreated) BeginInvoke(() => OnPasswordField(f)); };
+        _monitor.FocusLeft += () => { if (IsHandleCreated) BeginInvoke(ClosePopup); };
+        if (_settings.MonitorEnabled) _ = _monitor.StartAsync();
+
+        FormClosing += (_, e) =>
+        {
+            if (_exiting || !_settings.MonitorEnabled || e.CloseReason != CloseReason.UserClosing) return;
+            e.Cancel = true; Hide();   // keep watching from the tray
+            if (_settings.TrayHintShown) return;
+            _settings.TrayHintShown = true; _settings.Save();
+            _tray!.ShowBalloonTip(5000, "Password Vault is still running",
+                "The password monitor keeps watching from the tray. Right-click the icon to exit.", ToolTipIcon.Info);
+        };
+    }
+
+    void SetMonitor(bool on)
+    {
+        _settings.MonitorEnabled = on; _settings.Save();
+        if (_tray != null) _tray.Visible = on;
+        if (on) _ = _monitor.StartAsync();
+        else { _ = _monitor.StopAsync(); ClosePopup(); }
+    }
+
+    void ShowMainWindow()
+    {
+        Show();
+        if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+        Activate();
+    }
+
+    void ClosePopup() { _popup?.Close(); _popup = null; }
+
+    void OnPasswordField(FocusedField f)
+    {
+        ClosePopup();
+        if (!_settings.MonitorEnabled) return;
+        var actions = new List<(string, Action)>();
+        if (!_store.IsUnlocked)
+        {
+            actions.Add(("Unlock vault…", ShowMainWindow));
+        }
+        else
+        {
+            var matches = LoginMatcher.Match(_store.Data.Entries, f.WindowTitle, f.ProcessName);
+            foreach (var e in matches.Take(3))
+                actions.Add(($"Fill “{e.Name}”" + (e.Username.Length > 0 ? $"  ·  {e.Username}" : ""), () => FillEntry(f, e)));
+            if (matches.Count > 0)
+                actions.Add(($"Change password for “{matches[0].Name}”…", () => SaveFromField(f, matches[0])));
+            actions.Add(("Add as a new login…", () => SaveFromField(f, null)));
+        }
+        _popup = new FillPopup(_store.IsUnlocked ? "Password Vault" : "Password Vault is locked",
+                               f.WindowTitle.Length > 0 ? f.WindowTitle : f.ProcessName, actions);
+        _popup.ShowNear(f.Bounds);
+    }
+
+    void FillEntry(FocusedField f, Entry e)
+    {
+        _lastActivity = DateTime.UtcNow;
+        Task.Run(() => FieldFiller.Fill(f, e, includeUsername: true)).ContinueWith(t =>
+        {
+            if (t.IsCompletedSuccessfully && t.Result) return;
+            if (IsHandleCreated) BeginInvoke(() => _tray?.ShowBalloonTip(4000, "Couldn't fill that",
+                "The window changed before it could be filled. Click the password box and try again.", ToolTipIcon.Warning));
+        });
+    }
+
+    /// <summary>Change an existing login's password (existing != null) or add a new login, then type it in.</summary>
+    void SaveFromField(FocusedField f, Entry? existing)
+    {
+        _lastActivity = DateTime.UtcNow;
+        var draft = existing is null
+            ? new Entry { Name = LoginMatcher.SuggestName(f.WindowTitle, f.ProcessName) }
+            : new Entry { Id = existing.Id, Name = existing.Name, Username = existing.Username, Url = existing.Url, Notes = existing.Notes };
+        draft.Password = PasswordGenerator.Generate(Options());
+
+        using var form = new EntryForm(draft, existing is null, () => PasswordGenerator.Generate(Options())) { TopMost = true };
+        _dialog = form;
+        var result = form.ShowDialog();
+        _dialog = null;
+        if (result != DialogResult.OK || !_store.IsUnlocked) return;
+
+        var saved = existing ?? draft;
+        if (existing != null)
+        {
+            existing.Name = draft.Name; existing.Username = draft.Username; existing.Password = draft.Password;
+            existing.Url = draft.Url; existing.Notes = draft.Notes; existing.Updated = draft.Updated;
+        }
+        else _store.Data.Entries.Add(draft);
+        _store.Save(); RefreshList();
+
+        CopyText(saved.Password, "Password"); // handy for a "confirm password" box; clears after 30 s
+        Task.Run(() => FieldFiller.Refocus(f) && FieldFiller.Fill(f, saved, includeUsername: existing is null)).ContinueWith(t =>
+        {
+            if (t.IsCompletedSuccessfully && t.Result) return;
+            if (IsHandleCreated) BeginInvoke(() => _tray?.ShowBalloonTip(5000, "Saved — password copied",
+                "Couldn't type it in automatically. Click the password box and paste (Ctrl+V).", ToolTipIcon.Info));
+        });
     }
 
     // ---------------- clipboard ----------------
