@@ -45,7 +45,7 @@ public sealed class PasswordMonitor : IDisposable
             if (sender is not AutomationElement el) return;
             var cur = el.Current;
             if (cur.ProcessId == Environment.ProcessId) return;      // our own windows never count
-            if (!cur.IsPassword) { FocusLeft?.Invoke(); return; }
+            if (!cur.IsPassword) { PrimeIfBrowser(cur.ProcessId); FocusLeft?.Invoke(); return; }
 
             var hwnd = GetForegroundWindow();
             var buf = new char[512];
@@ -58,6 +58,40 @@ public sealed class PasswordMonitor : IDisposable
             PasswordFieldFocused?.Invoke(new FocusedField(el, title, proc, bounds, hwnd));
         }
         catch (Exception ex) when (ex is ElementNotAvailableException or InvalidOperationException or COMException) { }
+    }
+
+    // Browsers do not build the accessibility tree of a web page until some client asks for it, so a password
+    // box on a page stays invisible to us. When focus lands in a browser window, ask once (a cheap query)
+    // so the browser switches its page accessibility on. Redone every few minutes in case it was reset.
+    readonly Dictionary<int, DateTime> _primed = new();
+    readonly Dictionary<int, bool> _isBrowser = new();
+
+    void PrimeIfBrowser(int pid)
+    {
+        bool browser;
+        lock (_primed)
+        {
+            if (!_isBrowser.TryGetValue(pid, out browser))
+            {
+                try { browser = LoginMatcher.IsBrowser(Process.GetProcessById(pid).ProcessName); }
+                catch (ArgumentException) { browser = false; }
+                if (_isBrowser.Count > 500) { _isBrowser.Clear(); _primed.Clear(); }
+                _isBrowser[pid] = browser;
+            }
+            if (!browser) return;
+            if (_primed.TryGetValue(pid, out var last) && DateTime.UtcNow - last < TimeSpan.FromMinutes(5)) return;
+            _primed[pid] = DateTime.UtcNow;
+        }
+        var hwnd = GetForegroundWindow();
+        Task.Run(() =>
+        {
+            try
+            {
+                AutomationElement.FromHandle(hwnd).FindFirst(TreeScope.Descendants,
+                    new PropertyCondition(AutomationElement.IsPasswordProperty, true));
+            }
+            catch (Exception ex) when (ex is ElementNotAvailableException or InvalidOperationException or COMException or ArgumentException) { }
+        });
     }
 
     public void Dispose()
