@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Password Vault – local, offline password generator and manager</title>
+<meta name="description" content="A free, offline password generator and encrypted password manager for Windows.">
+<link rel="icon" href="favicon.ico">
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--tx:#1b1f24;--mut:#5f6773;--bd:#e2e5ea;--ac:#2f6fed}
+@media(prefers-color-scheme:dark){:root{--bg:#14161a;--card:#1d2026;--tx:#e8eaed;--mut:#9aa1ad;--bd:#2c313a;--ac:#5b8def}}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.55 system-ui,"Segoe UI",sans-serif;background:var(--bg);color:var(--tx)}
+main{max-width:760px;margin:0 auto;padding:56px 20px}
+header{text-align:center;margin-bottom:36px}
+header img{width:96px;height:96px}
+h1{font-size:2.2rem;margin:12px 0 6px}
+.lead{color:var(--mut);font-size:1.1rem;margin:0 0 24px}
+.btn{display:inline-block;background:var(--ac);color:#fff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:600}
+.btn.alt{background:transparent;color:var(--ac);border:1px solid var(--ac);margin-left:8px}
+.note{color:var(--mut);font-size:.9rem;margin-top:10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin:36px 0}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:16px}
+.card h3{margin:0 0 4px;font-size:1rem}
+.card p{margin:0;color:var(--mut);font-size:.93rem}
+h2{font-size:1.3rem;margin-top:40px}
+code{background:var(--card);border:1px solid var(--bd);border-radius:4px;padding:1px 5px}
+footer{text-align:center;color:var(--mut);font-size:.9rem;margin-top:48px}
+a{color:var(--ac)}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <img src="favicon.ico" alt="">
+  <h1>Password Vault</h1>
+  <p class="lead">A local, offline password generator and manager for Windows.</p>
+  <a class="btn" href="https://github.com/willowbrown/PasswordVault/releases/latest">Download for Windows</a>
+  <a class="btn alt" href="https://github.com/willowbrown/PasswordVault">View source</a>
+  <div class="note">Windows 10/11 · 64-bit · no installer, no .NET needed</div>
+</header>
+
+<div class="grid">
+  <div class="card"><h3>Strong generator</h3><p>8–64 characters, choose character types, skip look-alikes. Uses a cryptographic random source.</p></div>
+  <div class="card"><h3>Encrypted vault</h3><p>AES-256-GCM with a PBKDF2-SHA256 key (600,000 iterations). Tampering is detected.</p></div>
+  <div class="card"><h3>Stays on your PC</h3><p>No account, no cloud, no network access. Your vault is one file in your user profile.</p></div>
+  <div class="card"><h3>Safer clipboard</h3><p>Copied passwords clear after 30 seconds and are kept out of Windows clipboard history.</p></div>
+  <div class="card"><h3>Auto-lock</h3><p>Locks itself after 5 minutes without activity.</p></div>
+  <div class="card"><h3>Encrypted backups</h3><p>Export, import and restore backups protected by your master password.</p></div>
+</div>
+
+<h2>Getting started</h2>
+<ol>
+  <li>Download the zip from the latest release and extract <code>PasswordVault.exe</code>.</li>
+  <li>Run it and choose a master password of at least 10 characters.</li>
+  <li>Generate passwords and save them as entries.</li>
+</ol>
+<p><b>There is no password recovery.</b> If you forget your master password the vault cannot be opened, so export a backup now and then.</p>
+
+<footer>by Wil Brown 2027 · MIT licensed · <a href="https://github.com/willowbrown/PasswordVault">GitHub</a></footer>
+</main>
+</body>
+</html>
