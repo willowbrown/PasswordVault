@@ -53,6 +53,12 @@ public sealed class MainForm : Form, IMessageFilter
         BuildAppPanel();
         Controls.Add(_appPanel);
         Controls.Add(_lockPanel);
+        // added after the Fill panels so it docks first, along the bottom edge
+        Controls.Add(new Label
+        {
+            Text = "by Wil Brown 2027", Dock = DockStyle.Bottom, Height = 22,
+            TextAlign = ContentAlignment.MiddleCenter, ForeColor = SystemColors.GrayText
+        });
 
         Application.AddMessageFilter(this);
         FormClosed += (_, _) => { Application.RemoveMessageFilter(this); ClearClipboardIfOurs(); };
