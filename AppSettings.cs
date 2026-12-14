@@ -7,6 +7,8 @@ public sealed class AppSettings
 {
     public bool MonitorEnabled { get; set; }
     public bool TrayHintShown { get; set; }
+    /// <summary>The one-time "turn on the password monitor?" question has been asked.</summary>
+    public bool MonitorPromptShown { get; set; }
 
     public static string DefaultPath => Path.Combine(Path.GetDirectoryName(VaultStore.DefaultPath)!, "settings.json");
 

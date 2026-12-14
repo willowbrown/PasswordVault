@@ -60,8 +60,10 @@ public class LoginMatcherTests
         {
             var path = Path.Combine(dir.FullName, "sub", "settings.json");
             Assert.False(AppSettings.Load(path).MonitorEnabled);          // missing file -> defaults
-            new AppSettings { MonitorEnabled = true }.Save(path);
+            new AppSettings { MonitorEnabled = true, MonitorPromptShown = true }.Save(path);
             Assert.True(AppSettings.Load(path).MonitorEnabled);
+            Assert.True(AppSettings.Load(path).MonitorPromptShown);
+            Assert.False(new AppSettings().MonitorPromptShown);               // the question has not been asked yet by default
             File.WriteAllText(path, "{not json");
             Assert.False(AppSettings.Load(path).MonitorEnabled);          // corrupt file -> defaults
         }

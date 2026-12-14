@@ -154,6 +154,7 @@ public sealed class MainForm : Form, IMessageFilter
         _lockPanel.Visible = false; _appPanel.Visible = true;
         _lastActivity = DateTime.UtcNow;
         RefreshGenerator(); RefreshList();
+        if (!_settings.MonitorPromptShown) BeginInvoke(AskAboutMonitor);
     }
 
     void LockVault()
@@ -381,6 +382,22 @@ public sealed class MainForm : Form, IMessageFilter
             _tray!.ShowBalloonTip(5000, "Password Vault is still running",
                 "The password monitor keeps watching from the tray. Right-click the icon to exit.", ToolTipIcon.Info);
         };
+    }
+
+    /// <summary>Asked once, the first time the vault is unlocked, because the monitor is off until someone turns it on.</summary>
+    void AskAboutMonitor()
+    {
+        if (_settings.MonitorPromptShown || !_store.IsUnlocked) return;
+        _settings.MonitorPromptShown = true; _settings.Save();   // ask only once, whatever the answer
+        if (_settings.MonitorEnabled) return;
+        var answer = MessageBox.Show(this,
+            "Turn on the password monitor?\n\n" +
+            "When a password box gets focus in a browser or another program, Password Vault pops up a small card " +
+            "that can fill your saved login, change its password, or add it as a new login.\n\n" +
+            "It never reads what you type and has no network access. It runs from the system tray and only works " +
+            "while the vault is unlocked. You can switch it off any time with the \"Password monitor\" box at the bottom of this window.",
+            "Password monitor", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+        if (answer == DialogResult.Yes) _monChk.Checked = true;
     }
 
     void SetMonitor(bool on)
