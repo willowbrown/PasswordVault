@@ -49,6 +49,7 @@ public sealed class MainForm : Form, IMessageFilter
     FillPopup? _popup;
     Form? _dialog;
     bool _exiting;
+    DateTime _quietUntil = DateTime.MinValue;   // no new popup while we are typing into a field ourselves
 
     public MainForm()
     {
@@ -402,6 +403,7 @@ public sealed class MainForm : Form, IMessageFilter
     void OnPasswordField(FocusedField f)
     {
         ClosePopup();
+        if (DateTime.UtcNow < _quietUntil) return;
         if (!_settings.MonitorEnabled) return;
         var actions = new List<(string, Action)>();
         if (!_store.IsUnlocked)
@@ -424,7 +426,7 @@ public sealed class MainForm : Form, IMessageFilter
 
     void FillEntry(FocusedField f, Entry e)
     {
-        _lastActivity = DateTime.UtcNow;
+        _lastActivity = DateTime.UtcNow; _quietUntil = DateTime.UtcNow.AddSeconds(6);
         Task.Run(() => FieldFiller.Fill(f, e, includeUsername: true)).ContinueWith(t =>
         {
             if (t.IsCompletedSuccessfully && t.Result) return;
@@ -455,6 +457,7 @@ public sealed class MainForm : Form, IMessageFilter
             existing.Url = draft.Url; existing.Notes = draft.Notes; existing.Updated = draft.Updated;
         }
         else _store.Data.Entries.Add(draft);
+        _quietUntil = DateTime.UtcNow.AddSeconds(8);
         _store.Save(); RefreshList();
 
         CopyText(saved.Password, "Password"); // handy for a "confirm password" box; clears after 30 s

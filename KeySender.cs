@@ -34,6 +34,16 @@ internal static class KeySender
         Send(list);
     }
 
+    public static void Tab(bool shift)
+    {
+        const ushort VkTab = 0x09, VkShift = 0x10;
+        var list = new List<Input>();
+        if (shift) list.Add(Key(VkShift, 0, 0));
+        list.Add(Key(VkTab, 0, 0)); list.Add(Key(VkTab, 0, KeyUp));
+        if (shift) list.Add(Key(VkShift, 0, KeyUp));
+        Send(list);
+    }
+
     public static void SelectAll() =>
         Send([Key(VkControl, 0, 0), Key(VkA, 0, 0), Key(VkA, 0, KeyUp), Key(VkControl, 0, KeyUp)]);
 

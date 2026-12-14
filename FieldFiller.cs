@@ -16,12 +16,12 @@ internal static class FieldFiller
         try
         {
             if (GetForegroundWindow() != target.Window) return false;
-            if (includeUsername && entry.Username.Length > 0 && FindUsernameBox(target.Element) is { } user)
+            if (includeUsername && entry.Username.Length > 0 &&
+                FindUsernameBox(target.Element) is { } user && FocusUsername(user, out int steps))
             {
-                user.SetFocus(); Thread.Sleep(120);
                 KeySender.SelectAll(); KeySender.TypeText(entry.Username);
                 Thread.Sleep(120);
-                target.Element.SetFocus(); Thread.Sleep(120);
+                ReturnToPassword(target, steps);
             }
             KeySender.SelectAll();
             KeySender.TypeText(entry.Password);
@@ -40,13 +40,76 @@ internal static class FieldFiller
             {
                 keybd_event(0x12, 0, 0, 0); keybd_event(0x12, 0, 2, 0);   // Alt down/up
                 SetForegroundWindow(target.Window);
-                target.Element.SetFocus();
+                TrySetFocus(target.Element);   // some apps (Chrome) refuse; reactivating the window restores focus anyway
                 Thread.Sleep(120);
-                if (GetForegroundWindow() == target.Window) return true;
+                if (GetForegroundWindow() == target.Window && FocusIsPasswordBox()) return true;
             }
             return false;
         }
         catch (Exception ex) when (ex is ElementNotAvailableException or InvalidOperationException or COMException) { return false; }
+    }
+
+    static bool TrySetFocus(AutomationElement e)
+    {
+        // UI Automation refuses SetFocus when an app reports the element as not focusable (Chrome sometimes does).
+        try { e.SetFocus(); return true; }
+        catch (Exception ex) when (ex is InvalidOperationException or ElementNotAvailableException or COMException) { return false; }
+    }
+
+    static AutomationElement? Focused()
+    {
+        try { return AutomationElement.FocusedElement; }
+        catch (Exception ex) when (ex is InvalidOperationException or ElementNotAvailableException or COMException) { return null; }
+    }
+
+    static bool FocusIsPasswordBox()
+    {
+        try { return Focused()?.Current.IsPassword == true; }
+        catch (Exception ex) when (ex is ElementNotAvailableException or COMException) { return false; }
+    }
+
+    static bool IsSameBox(AutomationElement? a, AutomationElement b)
+    {
+        if (a is null) return false;
+        try
+        {
+            var x = a.Current.BoundingRectangle; var y = b.Current.BoundingRectangle;
+            return !x.IsEmpty && Math.Abs(x.Left - y.Left) < 2 && Math.Abs(x.Top - y.Top) < 2
+                && Math.Abs(x.Width - y.Width) < 2 && Math.Abs(x.Height - y.Height) < 2;
+        }
+        catch (Exception ex) when (ex is ElementNotAvailableException or COMException) { return false; }
+    }
+
+    /// <summary>
+    /// Put keyboard focus in the username box. Tries UI Automation first; if the app refuses, steps back
+    /// with Shift+Tab and checks where focus landed. <paramref name="steps"/> is how many Shift+Tabs were used.
+    /// </summary>
+    static bool FocusUsername(AutomationElement user, out int steps)
+    {
+        steps = 0;
+        if (TrySetFocus(user)) { Thread.Sleep(120); if (IsSameBox(Focused(), user)) return true; }
+        for (; steps < 3;)
+        {
+            KeySender.Tab(shift: true); steps++; Thread.Sleep(150);
+            if (IsSameBox(Focused(), user)) return true;
+        }
+        for (int i = 0; i < steps; i++) { KeySender.Tab(shift: false); Thread.Sleep(100); }   // lost: walk back
+        steps = 0;
+        return false;
+    }
+
+    static void ReturnToPassword(FocusedField target, int steps)
+    {
+        if (steps > 0)
+        {
+            for (int i = 0; i < steps; i++) { KeySender.Tab(shift: false); Thread.Sleep(120); }
+        }
+        else
+        {
+            TrySetFocus(target.Element); Thread.Sleep(120);
+        }
+        // make sure we ended on a password box before typing the password into it
+        for (int i = 0; i < 4 && !FocusIsPasswordBox(); i++) { KeySender.Tab(shift: false); Thread.Sleep(120); }
     }
 
     /// <summary>The nearest text box above the password box, looking in wider and wider containers.</summary>
