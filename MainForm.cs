@@ -48,6 +48,7 @@ public sealed class MainForm : Form, IMessageFilter
         MinimumSize = new Size(640, 520);
         StartPosition = FormStartPosition.CenterScreen;
         Font = new Font("Segoe UI", 9.5f);
+        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); // the exe's embedded app icon
 
         BuildLockPanel();
         BuildAppPanel();
