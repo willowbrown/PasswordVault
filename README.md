@@ -1,5 +1,7 @@
 # Password Vault
 
+[![Build](https://github.com/willowbrown/PasswordVault/actions/workflows/build.yml/badge.svg)](https://github.com/willowbrown/PasswordVault/actions/workflows/build.yml)
+
 A local, offline password generator and manager for Windows, written in C# (WinForms, .NET 10).
 
 By Wil Brown, 2027.
